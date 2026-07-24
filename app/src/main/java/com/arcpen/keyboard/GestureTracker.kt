@@ -34,6 +34,13 @@ class GestureTracker {
     var inCenter = false
         private set
 
+    // True once any character has been committed during the current touch-down
+    // session (including mid-drag commits). Lets the caller tell a real tap-to-space
+    // apart from the resting point at the end of a multi-character gesture, which
+    // also ends back at the centre with startSector == -1.
+    var hasCommittedThisTouch = false
+        private set
+
     val trail = mutableListOf<Pair<Float, Float>>()
 
     var preview: Char? = null
@@ -52,6 +59,7 @@ class GestureTracker {
         depth = 0
         currentSector = -1
         inCenter = false
+        hasCommittedThisTouch = false
         trail.clear()
         preview = null
     }
@@ -88,6 +96,7 @@ class GestureTracker {
                 val committed = CharacterLayout.getCharacter(startSector, clockwise!!, depth)
                 softReset()
                 inCenter = true
+                if (committed != null) hasCommittedThisTouch = true
                 return committed
             }
             inCenter = true

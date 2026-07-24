@@ -432,7 +432,7 @@ class ArcPenView @JvmOverloads constructor(
                 if (longPressFired) { tracker.reset(); invalidate(); return true }
 
                 val dist = sqrt((x - touchDownX).pow(2) + (y - touchDownY).pow(2))
-                if (dist < TAP_MAX_DIST && tracker.startSector == -1) {
+                if (dist < TAP_MAX_DIST && tracker.startSector == -1 && !tracker.hasCommittedThisTouch) {
                     performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
                     keyListener?.onSpace()
                     tracker.reset()
