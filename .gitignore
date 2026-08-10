@@ -2,6 +2,9 @@
 .gradle/
 build/
 app/build/
+gradlew
+gradlew.bat
+gradle/wrapper/gradle-wrapper.jar
 
 # Local configuration (contains SDK path — machine-specific)
 local.properties
