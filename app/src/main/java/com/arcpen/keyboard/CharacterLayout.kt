@@ -24,9 +24,18 @@ package com.arcpen.keyboard
  *
  * West sector holds , . at depth 3 and ' ! at depth 4.
  */
-object CharacterLayout {
 
-    data class GestureKey(val sector: Int, val clockwise: Boolean, val depth: Int)
+data class GestureKey(val sector: Int, val clockwise: Boolean, val depth: Int)
+
+/** A (sector, clockwise, depth) → Char mapping that a GestureTracker can resolve gestures against. */
+interface Layout {
+    fun getCharacter(sector: Int, clockwise: Boolean, depth: Int): Char?
+
+    /** Returns [(ccwChar, cwChar)] for depths 1–4 in the given sector. */
+    fun sectorPairs(sector: Int): List<Pair<Char?, Char?>>
+}
+
+object CharacterLayout : Layout {
 
     val map: Map<GestureKey, Char> = mapOf(
         // ── North sector ──────────────────────────────────────
@@ -67,10 +76,9 @@ object CharacterLayout {
         GestureKey(3, true,  4) to '!',
     )
 
-    fun getCharacter(sector: Int, clockwise: Boolean, depth: Int): Char? =
+    override fun getCharacter(sector: Int, clockwise: Boolean, depth: Int): Char? =
         map[GestureKey(sector, clockwise, depth)]
 
-    /** Returns [(ccwChar, cwChar)] for depths 1–4 in the given sector. */
-    fun sectorPairs(sector: Int): List<Pair<Char?, Char?>> =
+    override fun sectorPairs(sector: Int): List<Pair<Char?, Char?>> =
         (1..4).map { d -> Pair(getCharacter(sector, false, d), getCharacter(sector, true, d)) }
 }

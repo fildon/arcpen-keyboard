@@ -10,7 +10,7 @@ import android.view.View
 import kotlin.math.*
 
 enum class ShiftState { OFF, ONCE, LOCKED }
-enum class KeyboardMode { ALPHA, NUMERIC }
+enum class KeyboardMode { ALPHA, NUMERIC, SYMBOLS }
 
 /**
  * The ArcPen keyboard surface.
@@ -32,6 +32,18 @@ enum class KeyboardMode { ALPHA, NUMERIC }
  *   │  [ 7 ][ 8 ][ 9 ]           │
  *   │     [ . ][ 0 ]              │
  *   ABC ───────────────────────  ENT
+ *
+ * SYMBOLS mode: same circular gesture area as ALPHA, resolved against SymbolLayout
+ * instead of CharacterLayout. Corner buttons remain; SHF is inactive as in NUMERIC.
+ *
+ *   SHF (inactive) ──────────── DEL
+ *   │                             │
+ *   │        circular area        │
+ *   │                             │
+ *   ABC ───────────────────────  ENT
+ *
+ * Bottom-left corner cycles ALPHA → NUMERIC → SYMBOLS → ALPHA, labelled with the
+ * mode a tap switches *to* (123 / #+= / ABC).
  */
 class ArcPenView @JvmOverloads constructor(
     context: Context,
@@ -52,6 +64,7 @@ class ArcPenView @JvmOverloads constructor(
         set(value) {
             if (field == value) return
             field = value
+            tracker.layout = if (value == KeyboardMode.SYMBOLS) SymbolLayout else CharacterLayout
             tracker.reset()
             pressedDial = -1
             invalidate()
@@ -233,11 +246,11 @@ class ArcPenView @JvmOverloads constructor(
 
     override fun onDraw(canvas: Canvas) {
         canvas.drawRect(0f, 0f, width.toFloat(), height.toFloat(), paintBg)
-        if (mode == KeyboardMode.ALPHA) drawAlphaMode(canvas) else drawNumericMode(canvas)
+        if (mode == KeyboardMode.NUMERIC) drawNumericMode(canvas) else drawRadialMode(canvas)
         drawCornerButtons(canvas)
     }
 
-    private fun drawAlphaMode(canvas: Canvas) {
+    private fun drawRadialMode(canvas: Canvas) {
         if (tracker.isActive && tracker.currentSector >= 0) {
             drawSectorHighlight(canvas, tracker.currentSector)
         }
@@ -304,7 +317,7 @@ class ArcPenView @JvmOverloads constructor(
 
         for (sector in 0..3) {
             val centreAngle = sectorAngles[sector]
-            val pairs = CharacterLayout.sectorPairs(sector)
+            val pairs = tracker.layout.sectorPairs(sector)
             for ((depthIdx, pair) in pairs.withIndex()) {
                 val (ccwChar, cwChar) = pair
                 val r = outerR * depthRadii[depthIdx]
@@ -353,9 +366,9 @@ class ArcPenView @JvmOverloads constructor(
         val h   = height.toFloat()
         val w   = width.toFloat()
 
-        // Top-left: SHF / CAP (dimmed when numeric mode is active)
+        // Top-left: SHF / CAP (dimmed outside alpha mode — numeric and symbols have no case)
         val shiftPaint = when {
-            mode == KeyboardMode.NUMERIC    -> paintCornerL
+            mode != KeyboardMode.ALPHA      -> paintCornerL
             shiftState == ShiftState.ONCE   -> paintShiftOnceL
             shiftState == ShiftState.LOCKED -> paintShiftLockedL
             else                            -> paintCornerL
@@ -366,8 +379,13 @@ class ArcPenView @JvmOverloads constructor(
         // Top-right: DEL
         canvas.drawText("DEL", w - pad, pad + ts, paintCornerR)
 
-        // Bottom-left: 123 / ABC
-        canvas.drawText(if (mode == KeyboardMode.ALPHA) "123" else "ABC", pad, h - pad, paintCornerL)
+        // Bottom-left: mode toggle, labelled with the mode a tap switches to
+        val modeLabel = when (mode) {
+            KeyboardMode.ALPHA   -> "123"
+            KeyboardMode.NUMERIC -> "#+="
+            KeyboardMode.SYMBOLS -> "ABC"
+        }
+        canvas.drawText(modeLabel, pad, h - pad, paintCornerL)
 
         // Bottom-right: ENT
         canvas.drawText("ENT", w - pad, h - pad, paintCornerR)
@@ -403,11 +421,11 @@ class ArcPenView @JvmOverloads constructor(
         return if (mode == KeyboardMode.NUMERIC) {
             handleDialPadTouch(event, x, y)
         } else {
-            handleAlphaTouch(event, x, y)
+            handleRadialTouch(event, x, y)
         }
     }
 
-    private fun handleAlphaTouch(event: MotionEvent, x: Float, y: Float): Boolean {
+    private fun handleRadialTouch(event: MotionEvent, x: Float, y: Float): Boolean {
         when (event.actionMasked) {
             MotionEvent.ACTION_DOWN -> {
                 touchDownX = x
@@ -490,7 +508,11 @@ class ArcPenView @JvmOverloads constructor(
         when (corner) {
             CORNER_TL -> if (mode == KeyboardMode.ALPHA) cycleShift()
             CORNER_TR -> keyListener?.onBackspace()
-            CORNER_BL -> mode = if (mode == KeyboardMode.ALPHA) KeyboardMode.NUMERIC else KeyboardMode.ALPHA
+            CORNER_BL -> mode = when (mode) {
+                KeyboardMode.ALPHA   -> KeyboardMode.NUMERIC
+                KeyboardMode.NUMERIC -> KeyboardMode.SYMBOLS
+                KeyboardMode.SYMBOLS -> KeyboardMode.ALPHA
+            }
             CORNER_BR -> keyListener?.onEnter()
         }
     }

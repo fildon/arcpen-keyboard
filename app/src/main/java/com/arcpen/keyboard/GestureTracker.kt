@@ -17,6 +17,10 @@ import kotlin.math.*
  */
 class GestureTracker {
 
+    // Which (sector, clockwise, depth) → Char mapping to resolve gestures against.
+    // Swapped by the caller when the keyboard mode changes (e.g. ALPHA vs SYMBOLS).
+    var layout: Layout = CharacterLayout
+
     private var cx = 0f
     private var cy = 0f
     private var centerRadius = 0f
@@ -93,7 +97,7 @@ class GestureTracker {
         if (inCenterZone(x, y)) {
             if (!inCenter && depth > 0) {
                 // Crossing back into centre with a live gesture → commit it.
-                val committed = CharacterLayout.getCharacter(startSector, clockwise!!, depth)
+                val committed = layout.getCharacter(startSector, clockwise!!, depth)
                 softReset()
                 inCenter = true
                 if (committed != null) hasCommittedThisTouch = true
@@ -135,14 +139,14 @@ class GestureTracker {
             currentSector = sector
         }
 
-        preview = if (depth > 0) CharacterLayout.getCharacter(startSector, clockwise!!, depth) else null
+        preview = if (depth > 0) layout.getCharacter(startSector, clockwise!!, depth) else null
         return null
     }
 
     fun onUp(x: Float, y: Float): Char? {
         if (!isActive) return null
         val result = if (depth > 0 && clockwise != null) {
-            CharacterLayout.getCharacter(startSector, clockwise!!, depth)
+            layout.getCharacter(startSector, clockwise!!, depth)
         } else null
         reset()
         return result
