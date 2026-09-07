@@ -11,7 +11,8 @@ import kotlin.math.*
  *   3. Cross first sector boundary → clockwise locked, depth = 1, character selected
  *   4. Each further same-direction crossing → depth++  (max 4)
  *   5. Return to centre → mid-drag commit (returned from onMove)
- *   6. Lift finger → final commit (returned from onUp)
+ *   6. Lift finger while inside the centre → final commit (returned from onUp).
+ *      Lifting while still out in a sector abandons the gesture, committing nothing.
  *
  * A depth-0 lift or tap (no crossing ever made) returns null → caller treats as space/tap.
  */
@@ -143,9 +144,14 @@ class GestureTracker {
         return null
     }
 
+    /**
+     * Final commit on lift. A character is only submitted if the finger is back
+     * inside the centre zone at lift time — lifting out in a sector abandons the
+     * in-progress gesture without committing anything.
+     */
     fun onUp(x: Float, y: Float): Char? {
         if (!isActive) return null
-        val result = if (depth > 0 && clockwise != null) {
+        val result = if (depth > 0 && clockwise != null && inCenterZone(x, y)) {
             layout.getCharacter(startSector, clockwise!!, depth)
         } else null
         reset()
