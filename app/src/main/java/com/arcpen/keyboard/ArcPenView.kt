@@ -497,6 +497,8 @@ class ArcPenView @JvmOverloads constructor(
     // ── Corner / shift helpers ────────────────────────────────────────────────
 
     private fun cornerFor(x: Float, y: Float): Int = when {
+        // The dial-pad grid reaches into the corner hitboxes; keys take priority.
+        mode == KeyboardMode.NUMERIC && dialIndexAt(x, y) >= 0 -> -1
         x < cornerW && y < cornerH                   -> CORNER_TL
         x > width - cornerW && y < cornerH           -> CORNER_TR
         x < cornerW && y > height - cornerH          -> CORNER_BL
