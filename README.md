@@ -8,6 +8,7 @@ A gesture keyboard for Android. Instead of a grid of keys, ArcPen uses a circula
 
 - [How it works](#how-it-works)
 - [Character map](#character-map)
+- [Accented letters](#accented-letters)
 - [Special inputs](#special-inputs)
 - [Installing on your phone](#installing-on-your-phone)
 - [Building from source](#building-from-source)
@@ -94,6 +95,28 @@ West     s d1 │ h d1
 | `h` | Centre → West → arc CW into North → return |
 | `.` | Centre → West → arc CW into North → arc CW into East → return |
 | `'` | Centre → West → arc CW all the way round → return (depth 4) |
+
+---
+
+## Accented letters
+
+1. **Arc** to a letter as usual, but don't return to the centre yet
+2. **Hold still** for half a second — the phone vibrates and the circle shows that letter's accents
+3. **Arc** CW or CCW: each quadrant boundary you cross moves to the next accent, looping back to the plain letter
+4. **Return** to the centre to type it, or lift outside the centre to cancel
+
+The likeliest accents are one crossing away, for example:
+
+| Hold | 1 × CW | 1 × CCW |
+|---|---|---|
+| `e` | `é` | `è` |
+| `a` | `á` | `à` |
+| `o` | `ó` | `ò` |
+| `u` | `ú` | `ù` |
+| `c` | `ç` | `č` |
+| `s` | `ß` | `š` |
+
+Shift works as normal. If you hold by accident, returning straight to the centre still types the plain letter. The full list is in `AccentLayout.kt`.
 
 ---
 
@@ -186,6 +209,7 @@ app/src/main/
 ├── AndroidManifest.xml          # Declares the IME service and launcher activity
 ├── java/com/arcpen/keyboard/
 │   ├── CharacterLayout.kt       # Maps (sector, direction, depth) → character
+│   ├── AccentLayout.kt          # Accented variants of each letter
 │   ├── GestureTracker.kt        # Pure gesture state machine (no Android View dependency)
 │   ├── ArcPenView.kt            # Custom View: renders the circle and handles touch
 │   ├── ArcPenIMEService.kt      # InputMethodService: bridges view events to the editor

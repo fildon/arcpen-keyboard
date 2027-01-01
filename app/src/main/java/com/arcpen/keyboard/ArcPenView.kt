@@ -7,6 +7,7 @@ import android.util.AttributeSet
 import android.view.HapticFeedbackConstants
 import android.view.MotionEvent
 import android.view.View
+import android.view.ViewConfiguration
 import kotlin.math.*
 
 enum class ShiftState { OFF, ONCE, LOCKED }
@@ -94,6 +95,14 @@ class ArcPenView @JvmOverloads constructor(
     private val TAP_MAX_DIST = 30f
     private val LONG_PRESS_MS = 500L
 
+    // Hold-for-accents: the timer restarts whenever the finger drifts from this point
+    // or selects a different character.
+    private val ACCENT_HOLD_MS = 500L
+    private val holdSlop = ViewConfiguration.get(context).scaledTouchSlop
+    private var holdX = 0f
+    private var holdY = 0f
+    private var holdChar: Char? = null
+
     private companion object {
         const val CORNER_TL = 0  // SHF  shift
         const val CORNER_TR = 1  // DEL  backspace
@@ -139,6 +148,8 @@ class ArcPenView @JvmOverloads constructor(
         color = Color.parseColor("#E94560"); style = Paint.Style.FILL
         textAlign = Paint.Align.CENTER; isFakeBoldText = true
     }
+    private val paintAccentNormal = Paint(paintCharNormal)
+    private val paintAccentTarget = Paint(paintCharTarget)
     // Corner labels — all bold so they share the same visual weight
     private val paintCornerL = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         color = Color.parseColor("#888888"); style = Paint.Style.FILL
@@ -186,6 +197,13 @@ class ArcPenView @JvmOverloads constructor(
         }
     }
 
+    private val accentRunnable = Runnable {
+        if (tracker.enterAccents()) {
+            performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
+            invalidate()
+        }
+    }
+
     // ─────────────────────────────────────────────────────────────────────────
 
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
@@ -211,6 +229,8 @@ class ArcPenView @JvmOverloads constructor(
         paintCharNormal.textSize = outerR * 0.11f
         paintCharTarget.textSize = outerR * 0.13f
         paintPreview.textSize    = outerR * 0.22f
+        paintAccentNormal.textSize = outerR * 0.22f
+        paintAccentTarget.textSize = outerR * 0.26f
 
         tracker.initialize(cx, cy, centerR)
         computeDialPadLayout(w.toFloat(), h.toFloat())
@@ -263,7 +283,7 @@ class ArcPenView @JvmOverloads constructor(
         }
         paintSectorLine.alpha = 255
 
-        drawCharacters(canvas)
+        if (tracker.accents != null) drawAccents(canvas) else drawCharacters(canvas)
         drawTrail(canvas)
 
         val centPaint = if (tracker.isActive && tracker.inCenter) paintCenterActive else paintCenter
@@ -335,6 +355,22 @@ class ArcPenView @JvmOverloads constructor(
                         charX(a, r), charY(a, r, p), p)
                 }
             }
+        }
+    }
+
+    /**
+     * Shows the selected accent in the quadrant under the finger, and what one crossing
+     * either way would give in the quadrants beside it.
+     */
+    private fun drawAccents(canvas: Canvas) {
+        val sectorAngles = doubleArrayOf(270.0, 0.0, 90.0, 180.0)
+        for (step in -1..1) {
+            val ch = tracker.accentAt(step) ?: continue
+            val display = if (shiftState != ShiftState.OFF) ch.uppercaseChar() else ch
+            val angle = sectorAngles[(tracker.currentSector + step).mod(4)]
+            val p = if (step == 0) paintAccentTarget else paintAccentNormal
+            val r = outerR * 0.63f
+            canvas.drawText(display.toString(), charX(angle, r), charY(angle, r, p), p)
         }
     }
 
@@ -443,10 +479,12 @@ class ArcPenView @JvmOverloads constructor(
                     keyListener?.onCharacter(applyShift(committed))
                 }
                 if (tracker.startSector != -1) removeCallbacks(longPressRunnable)
+                updateAccentHold(x, y)
                 invalidate()
             }
             MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
                 removeCallbacks(longPressRunnable)
+                cancelAccentHold()
                 if (longPressFired) { tracker.reset(); invalidate(); return true }
 
                 val dist = sqrt((x - touchDownX).pow(2) + (y - touchDownY).pow(2))
@@ -465,6 +503,23 @@ class ArcPenView @JvmOverloads constructor(
             }
         }
         return true
+    }
+
+    private fun updateAccentHold(x: Float, y: Float) {
+        val ch = tracker.preview
+        if (ch == null || tracker.accents != null) { cancelAccentHold(); return }
+        val drifted = hypot(x - holdX, y - holdY) > holdSlop
+        if (ch == holdChar && !drifted) return
+        holdX = x
+        holdY = y
+        holdChar = ch
+        removeCallbacks(accentRunnable)
+        postDelayed(accentRunnable, ACCENT_HOLD_MS)
+    }
+
+    private fun cancelAccentHold() {
+        holdChar = null
+        removeCallbacks(accentRunnable)
     }
 
     private fun handleDialPadTouch(event: MotionEvent, x: Float, y: Float): Boolean {
@@ -536,6 +591,7 @@ class ArcPenView @JvmOverloads constructor(
 
     override fun onDetachedFromWindow() {
         removeCallbacks(longPressRunnable)
+        cancelAccentHold()
         super.onDetachedFromWindow()
     }
 }
