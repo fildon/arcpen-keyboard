@@ -104,7 +104,7 @@ West     s d1 │ h d1
 | **Space** | Tap the centre disc (no arc) |
 | **Period + space** | Double-tap the centre disc within 300 ms — also auto-capitalises the next letter |
 | **Backspace** | Long-press the centre disc, or tap DEL in the top-right corner |
-| **Enter** | Tap ENT in the bottom-right corner |
+| **Enter** | Tap ENT in the bottom-right corner — submits (search, send, go, …) if the field has an action, otherwise starts a new line |
 | **Shift (once)** | Tap SHF in the top-left corner — capitalises the next letter only |
 | **Caps lock** | Tap SHF twice — all letters uppercase (shown as CAP) until tapped again |
 | **Numeric mode** | Tap 123 in the bottom-left corner — shows a dial-pad; tap ABC to return |
@@ -189,6 +189,7 @@ app/src/main/
 │   ├── GestureTracker.kt        # Pure gesture state machine (no Android View dependency)
 │   ├── ArcPenView.kt            # Custom View: renders the circle and handles touch
 │   ├── ArcPenIMEService.kt      # InputMethodService: bridges view events to the editor
+│   ├── EnterBehavior.kt         # Decides whether ENT submits, presses Enter or adds a newline
 │   └── MainActivity.kt          # Setup activity with enable/select buttons
 └── res/
     ├── xml/method.xml            # IME metadata (subtype declaration)
