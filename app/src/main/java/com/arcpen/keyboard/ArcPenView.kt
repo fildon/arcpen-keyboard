@@ -7,6 +7,7 @@ import android.util.AttributeSet
 import android.view.HapticFeedbackConstants
 import android.view.MotionEvent
 import android.view.View
+import android.view.ViewConfiguration
 import kotlin.math.*
 
 enum class ShiftState { OFF, ONCE, LOCKED }
@@ -104,7 +105,24 @@ class ArcPenView @JvmOverloads constructor(
     private val TAP_MAX_DIST = 30f
     private val LONG_PRESS_MS = 500L
 
+    // Hold-for-accents: the timer restarts whenever the finger drifts from this point
+    // or selects a different character.
+    private val ACCENT_HOLD_MS = 500L
+    private val holdSlop = ViewConfiguration.get(context).scaledTouchSlop
+    private var holdX = 0f
+    private var holdY = 0f
+    private var holdChar: Char? = null
+
     private companion object {
+        // Where characters are drawn: sector centre angle ± arm offset, at the depth's ring.
+        val SECTOR_ANGLES = doubleArrayOf(270.0, 0.0, 90.0, 180.0)
+        const val ARM_OFFSET = 20.0
+        val DEPTH_RADII = floatArrayOf(0.44f, 0.60f, 0.75f, 0.89f)
+        // The same span divided five ways, for letters with more than four accents per arm.
+        val DEPTH_RADII_COMPRESSED = floatArrayOf(0.44f, 0.5525f, 0.665f, 0.7775f, 0.89f)
+        // Text shrinks slightly to match, so that accented capitals don't touch.
+        const val COMPRESSED_TEXT_SCALE = 0.9f
+
         const val CORNER_TL = 0  // SHF  shift
         const val CORNER_TR = 1  // DEL  backspace
         const val CORNER_BL = 2  // 123 / ABC toggle
@@ -201,6 +219,13 @@ class ArcPenView @JvmOverloads constructor(
         }
     }
 
+    private val accentRunnable = Runnable {
+        if (tracker.enterAccents()) {
+            performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
+            invalidate()
+        }
+    }
+
     // ─────────────────────────────────────────────────────────────────────────
 
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
@@ -232,7 +257,7 @@ class ArcPenView @JvmOverloads constructor(
         paintCharTarget.textSize = outerR * 0.13f
         paintPreview.textSize    = outerR * 0.22f
 
-        tracker.initialize(cx, cy, centerR)
+        tracker.initialize(cx, cy, centerR, outerR)
         computeDialPadLayout(w.toFloat(), h.toFloat())
     }
 
@@ -277,13 +302,14 @@ class ArcPenView @JvmOverloads constructor(
         canvas.drawCircle(cx, cy, outerR, paintCircle)
         drawSectorLines(canvas)
 
-        for (fraction in floatArrayOf(0.44f, 0.60f, 0.75f, 0.89f)) {
+        for (fraction in depthRadii(tracker.activeLayout)) {
             paintSectorLine.alpha = 60
             canvas.drawCircle(cx, cy, outerR * fraction, paintSectorLine)
         }
         paintSectorLine.alpha = 255
 
         drawCharacters(canvas)
+        drawHeldLetter(canvas)
         drawTrail(canvas)
 
         val centPaint = if (tracker.isActive && tracker.inCenter) paintCenterActive else paintCenter
@@ -329,33 +355,50 @@ class ArcPenView @JvmOverloads constructor(
         canvas.drawPath(sectorPath, paintSectorHighlight)
     }
 
-    private fun drawCharacters(canvas: Canvas) {
-        val depthRadii   = floatArrayOf(0.44f, 0.60f, 0.75f, 0.89f)
-        val offset       = 20.0
-        val sectorAngles = doubleArrayOf(270.0, 0.0, 90.0, 180.0)
-        val shifted = shiftState != ShiftState.OFF
+    private fun isCompressed(layout: Layout) = layout.maxDepth > DEPTH_RADII.size
 
+    private fun depthRadii(layout: Layout) =
+        if (isCompressed(layout)) DEPTH_RADII_COMPRESSED else DEPTH_RADII
+
+    private fun drawCharacters(canvas: Canvas) {
+        val radii = depthRadii(tracker.activeLayout)
+        val scale = if (isCompressed(tracker.activeLayout)) COMPRESSED_TEXT_SCALE else 1f
         for (sector in 0..3) {
-            val centreAngle = sectorAngles[sector]
-            val pairs = tracker.layout.sectorPairs(sector)
+            val pairs = tracker.activeLayout.sectorPairs(sector)
             for ((depthIdx, pair) in pairs.withIndex()) {
                 val (ccwChar, cwChar) = pair
-                val r = outerR * depthRadii[depthIdx]
                 val depth = depthIdx + 1
                 cwChar?.let {
-                    val a = centreAngle + offset
-                    val p = charPaintFor(sector, true, depth)
-                    canvas.drawText(if (shifted) it.uppercaseChar().toString() else it.toString(),
-                        charX(a, r), charY(a, r, p), p)
+                    drawCharacter(canvas, it, sector, true, radii[depthIdx],
+                        charPaintFor(sector, true, depth), scale)
                 }
                 ccwChar?.let {
-                    val a = centreAngle - offset
-                    val p = charPaintFor(sector, false, depth)
-                    canvas.drawText(if (shifted) it.uppercaseChar().toString() else it.toString(),
-                        charX(a, r), charY(a, r, p), p)
+                    drawCharacter(canvas, it, sector, false, radii[depthIdx],
+                        charPaintFor(sector, false, depth), scale)
                 }
             }
         }
+    }
+
+    private fun drawCharacter(
+        canvas: Canvas, ch: Char, sector: Int, clockwise: Boolean, radius: Float,
+        paint: Paint, textScale: Float = 1f
+    ) {
+        val display = if (shiftState != ShiftState.OFF) ch.uppercaseChar() else ch
+        val angle = SECTOR_ANGLES[sector] + if (clockwise) ARM_OFFSET else -ARM_OFFSET
+        val r = outerR * radius
+        val fullSize = paint.textSize
+        paint.textSize = fullSize * textScale
+        canvas.drawText(display.toString(), charX(angle, r), charY(angle, r, paint), paint)
+        paint.textSize = fullSize
+    }
+
+    /** While picking an accent, the held letter stays put: red until an accent is chosen. */
+    private fun drawHeldLetter(canvas: Canvas) {
+        val accents = tracker.accents ?: return
+        val (sector, clockwise, depth) = accents.home
+        val p = if (tracker.depth == 0) paintCharTarget else paintCharNormal
+        drawCharacter(canvas, accents.base, sector, clockwise, DEPTH_RADII[depth - 1], p)
     }
 
     private fun charPaintFor(sector: Int, cw: Boolean, depth: Int): Paint {
@@ -457,16 +500,21 @@ class ArcPenView @JvmOverloads constructor(
             }
             MotionEvent.ACTION_MOVE -> {
                 if (!tracker.isActive) return true
+                val hadAccents = tracker.accents != null
                 val committed = tracker.onMove(x, y)
                 if (committed != null) {
                     performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
                     keyListener?.onCharacter(applyShift(committed))
+                } else if (hadAccents && tracker.accents == null) {
+                    performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)   // dismissed
                 }
                 if (tracker.startSector != -1) removeCallbacks(longPressRunnable)
+                updateAccentHold(x, y)
                 invalidate()
             }
             MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
                 removeCallbacks(longPressRunnable)
+                cancelAccentHold()
                 if (longPressFired) { tracker.reset(); invalidate(); return true }
 
                 val dist = sqrt((x - touchDownX).pow(2) + (y - touchDownY).pow(2))
@@ -485,6 +533,23 @@ class ArcPenView @JvmOverloads constructor(
             }
         }
         return true
+    }
+
+    private fun updateAccentHold(x: Float, y: Float) {
+        val ch = tracker.preview
+        if (ch == null || tracker.accents != null) { cancelAccentHold(); return }
+        val drifted = hypot(x - holdX, y - holdY) > holdSlop
+        if (ch == holdChar && !drifted) return
+        holdX = x
+        holdY = y
+        holdChar = ch
+        removeCallbacks(accentRunnable)
+        postDelayed(accentRunnable, ACCENT_HOLD_MS)
+    }
+
+    private fun cancelAccentHold() {
+        holdChar = null
+        removeCallbacks(accentRunnable)
     }
 
     private fun handleDialPadTouch(event: MotionEvent, x: Float, y: Float): Boolean {
@@ -556,6 +621,7 @@ class ArcPenView @JvmOverloads constructor(
 
     override fun onDetachedFromWindow() {
         removeCallbacks(longPressRunnable)
+        cancelAccentHold()
         super.onDetachedFromWindow()
     }
 }

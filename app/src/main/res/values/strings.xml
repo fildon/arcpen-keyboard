@@ -5,5 +5,5 @@
     <string name="select_keyboard">Step 2: Select ArcPen</string>
     <string name="setup_title">Setup</string>
     <string name="how_to_use_title">How to type</string>
-    <string name="how_to_use_body">Touch the centre dot, sweep into a quadrant, arc clockwise or counterclockwise through additional quadrants, then return to centre to commit the letter.\n\nTap centre → space\nLong-press centre → backspace</string>
+    <string name="how_to_use_body">Touch the centre dot, sweep into a quadrant, arc clockwise or counterclockwise through additional quadrants, then return to centre to commit the letter.\n\nTap centre → space\nLong-press centre → backspace\nHold still on a letter → accents</string>
 </resources>

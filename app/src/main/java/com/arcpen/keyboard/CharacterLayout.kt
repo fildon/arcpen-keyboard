@@ -29,9 +29,12 @@ data class GestureKey(val sector: Int, val clockwise: Boolean, val depth: Int)
 
 /** A (sector, clockwise, depth) → Char mapping that a GestureTracker can resolve gestures against. */
 interface Layout {
+    /** The most boundaries a gesture can cross, and so the number of characters per arm. */
+    val maxDepth: Int get() = 4
+
     fun getCharacter(sector: Int, clockwise: Boolean, depth: Int): Char?
 
-    /** Returns [(ccwChar, cwChar)] for depths 1–4 in the given sector. */
+    /** Returns [(ccwChar, cwChar)] for depths 1–[maxDepth] in the given sector. */
     fun sectorPairs(sector: Int): List<Pair<Char?, Char?>>
 }
 

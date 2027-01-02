@@ -8,6 +8,7 @@ A gesture keyboard for Android. Instead of a grid of keys, ArcPen uses a circula
 
 - [How it works](#how-it-works)
 - [Character map](#character-map)
+- [Accented letters](#accented-letters)
 - [Special inputs](#special-inputs)
 - [Landscape](#landscape)
 - [Installing on your phone](#installing-on-your-phone)
@@ -95,6 +96,34 @@ West     s d1 │ h d1
 | `h` | Centre → West → arc CW into North → return |
 | `.` | Centre → West → arc CW into North → arc CW into East → return |
 | `'` | Centre → West → arc CW all the way round → return (depth 4) |
+
+---
+
+## Accented letters
+
+1. **Arc** to a letter as usual, but don't return to the centre yet
+2. **Hold still** for half a second — the phone vibrates and that letter's accents appear in the quadrant under your finger
+3. **Arc** CW or CCW to an accent, exactly as you would to a letter that starts in that quadrant
+4. **Return** to the centre to type it, or lift outside the centre to cancel
+
+For example, holding `e` leaves your finger in the West, so its accents appear there:
+
+```
+         CCW  │  CW
+       ───────┼───────
+West     è d1 │ é d1
+         ë d2 │ ê d2
+         ē d3 │ ę d3
+         ě d4 │ ė d4
+```
+
+Vowels share positions: one CW is always acute (`á é í ó ú`), one CCW is always grave (`à è ì ò ù`) and three CCW is always a macron (`ā ē ī ō ū`, as used in Māori).
+
+`a` and `o` have more accents than fit in four positions, so theirs go up to depth 5 and are spaced slightly closer together.
+
+**Opened it by accident?** Slide out past the rim of the circle. The normal letters come back and your sweep carries on as if you had never paused: hold on `e`, slide out, keep arcing CCW and you reach `d`. Or return straight to the centre to type the plain letter.
+
+Shift works as normal. The full list is in `AccentLayout.kt`.
 
 ---
 
@@ -196,6 +225,7 @@ app/src/main/
 ├── AndroidManifest.xml          # Declares the IME service and launcher activity
 ├── java/com/arcpen/keyboard/
 │   ├── CharacterLayout.kt       # Maps (sector, direction, depth) → character
+│   ├── AccentLayout.kt          # Accented variants of each letter
 │   ├── GestureTracker.kt        # Pure gesture state machine (no Android View dependency)
 │   ├── ArcPenView.kt            # Custom View: renders the circle and handles touch
 │   ├── ArcPenIMEService.kt      # InputMethodService: bridges view events to the editor
