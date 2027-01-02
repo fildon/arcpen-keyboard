@@ -104,6 +104,11 @@ class ArcPenView @JvmOverloads constructor(
     private var holdChar: Char? = null
 
     private companion object {
+        // Where characters are drawn: sector centre angle ± arm offset, at the depth's ring.
+        val SECTOR_ANGLES = doubleArrayOf(270.0, 0.0, 90.0, 180.0)
+        const val ARM_OFFSET = 20.0
+        val DEPTH_RADII = floatArrayOf(0.44f, 0.60f, 0.75f, 0.89f)
+
         const val CORNER_TL = 0  // SHF  shift
         const val CORNER_TR = 1  // DEL  backspace
         const val CORNER_BL = 2  // 123 / ABC toggle
@@ -148,8 +153,6 @@ class ArcPenView @JvmOverloads constructor(
         color = Color.parseColor("#E94560"); style = Paint.Style.FILL
         textAlign = Paint.Align.CENTER; isFakeBoldText = true
     }
-    private val paintAccentNormal = Paint(paintCharNormal)
-    private val paintAccentTarget = Paint(paintCharTarget)
     // Corner labels — all bold so they share the same visual weight
     private val paintCornerL = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         color = Color.parseColor("#888888"); style = Paint.Style.FILL
@@ -229,10 +232,8 @@ class ArcPenView @JvmOverloads constructor(
         paintCharNormal.textSize = outerR * 0.11f
         paintCharTarget.textSize = outerR * 0.13f
         paintPreview.textSize    = outerR * 0.22f
-        paintAccentNormal.textSize = outerR * 0.16f
-        paintAccentTarget.textSize = outerR * 0.26f
 
-        tracker.initialize(cx, cy, centerR)
+        tracker.initialize(cx, cy, centerR, outerR)
         computeDialPadLayout(w.toFloat(), h.toFloat())
     }
 
@@ -283,13 +284,9 @@ class ArcPenView @JvmOverloads constructor(
         }
         paintSectorLine.alpha = 255
 
-        if (tracker.accents != null) {
-            drawTrail(canvas)   // underneath, so it doesn't cross out the accents
-            drawAccents(canvas)
-        } else {
-            drawCharacters(canvas)
-            drawTrail(canvas)
-        }
+        drawCharacters(canvas)
+        drawHeldLetter(canvas)
+        drawTrail(canvas)
 
         val centPaint = if (tracker.isActive && tracker.inCenter) paintCenterActive else paintCenter
         canvas.drawCircle(cx, cy, centerR, centPaint)
@@ -335,53 +332,36 @@ class ArcPenView @JvmOverloads constructor(
     }
 
     private fun drawCharacters(canvas: Canvas) {
-        val depthRadii   = floatArrayOf(0.44f, 0.60f, 0.75f, 0.89f)
-        val offset       = 20.0
-        val sectorAngles = doubleArrayOf(270.0, 0.0, 90.0, 180.0)
-        val shifted = shiftState != ShiftState.OFF
-
         for (sector in 0..3) {
-            val centreAngle = sectorAngles[sector]
-            val pairs = tracker.layout.sectorPairs(sector)
+            val pairs = tracker.activeLayout.sectorPairs(sector)
             for ((depthIdx, pair) in pairs.withIndex()) {
                 val (ccwChar, cwChar) = pair
-                val r = outerR * depthRadii[depthIdx]
                 val depth = depthIdx + 1
                 cwChar?.let {
-                    val a = centreAngle + offset
-                    val p = charPaintFor(sector, true, depth)
-                    canvas.drawText(if (shifted) it.uppercaseChar().toString() else it.toString(),
-                        charX(a, r), charY(a, r, p), p)
+                    drawCharacter(canvas, it, sector, true, depth, charPaintFor(sector, true, depth))
                 }
                 ccwChar?.let {
-                    val a = centreAngle - offset
-                    val p = charPaintFor(sector, false, depth)
-                    canvas.drawText(if (shifted) it.uppercaseChar().toString() else it.toString(),
-                        charX(a, r), charY(a, r, p), p)
+                    drawCharacter(canvas, it, sector, false, depth, charPaintFor(sector, false, depth))
                 }
             }
         }
     }
 
-    /**
-     * Shows the whole accent loop. The selected accent sits under the finger; every other
-     * one sits in the quadrant where the shorter way round would reach it, further out the
-     * more crossings it needs, and towards the side the finger would enter from. The result
-     * is two spirals leading away from the finger, clockwise and counterclockwise.
-     */
-    private fun drawAccents(canvas: Canvas) {
-        val count = tracker.accents?.length ?: return
-        val sectorAngles = doubleArrayOf(270.0, 0.0, 90.0, 180.0)
-        val entrySideOffset = 20.0
-        for (i in 0 until count) {
-            val step = if (i <= count / 2) i else i - count   // + = CW crossings, - = CCW
-            val ch = tracker.accentAt(step) ?: continue
-            val display = if (shiftState != ShiftState.OFF) ch.uppercaseChar() else ch
-            val angle = sectorAngles[(tracker.currentSector + step).mod(4)] - step.sign * entrySideOffset
-            val p = if (step == 0) paintAccentTarget else paintAccentNormal
-            val r = outerR * if (step == 0) 0.55f else 0.42f + (abs(step) - 1) * 0.11f
-            canvas.drawText(display.toString(), charX(angle, r), charY(angle, r, p), p)
-        }
+    private fun drawCharacter(
+        canvas: Canvas, ch: Char, sector: Int, clockwise: Boolean, depth: Int, paint: Paint
+    ) {
+        val display = if (shiftState != ShiftState.OFF) ch.uppercaseChar() else ch
+        val angle = SECTOR_ANGLES[sector] + if (clockwise) ARM_OFFSET else -ARM_OFFSET
+        val r = outerR * DEPTH_RADII[depth - 1]
+        canvas.drawText(display.toString(), charX(angle, r), charY(angle, r, paint), paint)
+    }
+
+    /** While picking an accent, the held letter stays put: red until an accent is chosen. */
+    private fun drawHeldLetter(canvas: Canvas) {
+        val accents = tracker.accents ?: return
+        val (sector, clockwise, depth) = accents.home
+        val p = if (tracker.depth == 0) paintCharTarget else paintCharNormal
+        drawCharacter(canvas, accents.base, sector, clockwise, depth, p)
     }
 
     private fun charPaintFor(sector: Int, cw: Boolean, depth: Int): Paint {
@@ -483,10 +463,13 @@ class ArcPenView @JvmOverloads constructor(
             }
             MotionEvent.ACTION_MOVE -> {
                 if (!tracker.isActive) return true
+                val hadAccents = tracker.accents != null
                 val committed = tracker.onMove(x, y)
                 if (committed != null) {
                     performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
                     keyListener?.onCharacter(applyShift(committed))
+                } else if (hadAccents && tracker.accents == null) {
+                    performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)   // dismissed
                 }
                 if (tracker.startSector != -1) removeCallbacks(longPressRunnable)
                 updateAccentHold(x, y)

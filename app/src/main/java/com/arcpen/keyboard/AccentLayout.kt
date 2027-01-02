@@ -1,37 +1,56 @@
 package com.arcpen.keyboard
 
 /**
- * Accented variants of each letter, reached by holding still while the letter is selected.
+ * The accents of one held letter, laid out like any other characters: in the sector the
+ * gesture starts from (here, wherever the finger was held), on the CW or CCW arm, at the
+ * ring matching the number of boundaries to cross.
  *
- * Each string is a loop that starts at the plain letter. Crossing a quadrant boundary
- * clockwise moves one place right, counterclockwise one place left (wrapping round), so
- * the second and last characters are the cheapest to reach and hold the likeliest accents.
- *
- * Starting on the plain letter means an accidental hold followed by a return to centre
- * still types what was intended.
+ * @param base the held letter
+ * @param home where [base] itself sits in the normal layout
+ * @param sector the sector the finger was held in
  */
-object AccentLayout {
+class AccentLayout private constructor(
+    val base: Char,
+    val home: GestureKey,
+    private val sector: Int,
+    private val arms: Arms
+) : Layout {
 
-    private val loops: Map<Char, String> = listOf(
-        "aáâãåāăąæäà",
-        "cçćċč",
-        "dďđð",
-        "eéêęėěēëè",
-        "gğģġ",
-        "iíîīįıïì",
-        "kķ",
-        "lłľĺļ",
-        "nñńňņ",
-        "oóôõøōőœöò",
-        "rřŕ",
-        "sßśşșš",
-        "tțťţþ",
-        "uúûūůűųüù",
-        "wŵ",
-        "yýŷÿ",
-        "zžźż",
-    ).associateBy { it[0] }
+    /** Accents by depth, shallowest first. At most four per arm. */
+    private class Arms(val cw: String, val ccw: String)
 
-    /** The loop for [base], plain letter first, or null if it has no accented variants. */
-    fun variantsOf(base: Char): String? = loops[base]
+    override fun getCharacter(sector: Int, clockwise: Boolean, depth: Int): Char? =
+        if (sector != this.sector) null
+        else (if (clockwise) arms.cw else arms.ccw).getOrNull(depth - 1)
+
+    override fun sectorPairs(sector: Int): List<Pair<Char?, Char?>> =
+        (1..4).map { d -> Pair(getCharacter(sector, false, d), getCharacter(sector, true, d)) }
+
+    companion object {
+        // The likeliest accents come first. Vowels share positions where possible:
+        // acute, circumflex, tilde going CW; grave, diaeresis going CCW.
+        private val accents = mapOf(
+            'a' to Arms(cw = "áâãå", ccw = "àäæą"),
+            'c' to Arms(cw = "çć",   ccw = "čċ"),
+            'd' to Arms(cw = "ďđ",   ccw = "ð"),
+            'e' to Arms(cw = "éêęė", ccw = "èëěē"),
+            'g' to Arms(cw = "ğģ",   ccw = "ġ"),
+            'i' to Arms(cw = "íîīį", ccw = "ìïı"),
+            'k' to Arms(cw = "ķ",    ccw = ""),
+            'l' to Arms(cw = "łľ",   ccw = "ļĺ"),
+            'n' to Arms(cw = "ñń",   ccw = "ňņ"),
+            'o' to Arms(cw = "óôõø", ccw = "òöœő"),
+            'r' to Arms(cw = "ř",    ccw = "ŕ"),
+            's' to Arms(cw = "ßśş",  ccw = "šș"),
+            't' to Arms(cw = "țť",   ccw = "þţ"),
+            'u' to Arms(cw = "úûūů", ccw = "ùüųű"),
+            'w' to Arms(cw = "ŵ",    ccw = ""),
+            'y' to Arms(cw = "ýŷ",   ccw = "ÿ"),
+            'z' to Arms(cw = "žź",   ccw = "ż"),
+        )
+
+        /** The accents for [base] when held in [sector], or null if it has none. */
+        fun forLetter(base: Char, home: GestureKey, sector: Int): AccentLayout? =
+            accents[base]?.let { AccentLayout(base, home, sector, it) }
+    }
 }

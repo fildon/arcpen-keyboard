@@ -14,9 +14,11 @@ import kotlin.math.*
  *   6. Lift finger while inside the centre → final commit (returned from onUp).
  *      Lifting while still out in a sector abandons the gesture, committing nothing.
  *
- * Accents: once a letter is selected, the caller may call [enterAccents] (on a hold). From
- * then on each boundary crossing steps through that letter's variants instead of changing
- * depth. Returning to centre commits the variant; lifting outside still abandons.
+ * Accents: once a letter is selected, the caller may call [enterAccents] (on a hold). That
+ * starts the gesture over from the sector the finger is in, resolved against the letter's
+ * accents. Returning to centre at depth 0 then commits the plain letter. Sliding out past
+ * the rim of the circle dismisses the accents: the original sweep has been counting all
+ * along, so it carries on as if the hold never happened.
  *
  * A depth-0 lift or tap (no crossing ever made) returns null → caller treats as space/tap.
  */
@@ -26,134 +28,28 @@ class GestureTracker {
     // Swapped by the caller when the keyboard mode changes (e.g. ALPHA vs SYMBOLS).
     var layout: Layout = CharacterLayout
 
+    // The held letter's accents while picking one, null otherwise.
+    var accents: AccentLayout? = null
+        private set
+
+    /** What gestures currently resolve to: the held letter's accents, or [layout]. */
+    val activeLayout: Layout get() = accents ?: layout
+
     private var cx = 0f
     private var cy = 0f
     private var centerRadius = 0f
 
-    var isActive = false
-        private set
-    var startSector = -1
-        private set
-    var clockwise: Boolean? = null   // null until first sector crossing
-        private set
-    var depth = 0                    // 0 = in start sector, no crossing yet
-        private set
-    var currentSector = -1
-        private set
-    var inCenter = false
-        private set
+    private var outerRadius = 0f
 
-    // True once any character has been committed during the current touch-down
-    // session (including mid-drag commits). Lets the caller tell a real tap-to-space
-    // apart from the resting point at the end of a multi-character gesture, which
-    // also ends back at the centre with startSector == -1.
-    var hasCommittedThisTouch = false
-        private set
+    /** Progress of one arc: where it started, which way it is going and how far. */
+    private class Sweep(val startSector: Int) {
+        var clockwise: Boolean? = null   // null until first sector crossing
+            private set
+        var depth = 0                    // 0 = in start sector, no crossing yet
+            private set
 
-    val trail = mutableListOf<Pair<Float, Float>>()
-
-    var preview: Char? = null
-        private set
-
-    // Variants of the held letter while picking an accent, null otherwise.
-    var accents: String? = null
-        private set
-    private var accentIndex = 0
-
-    fun initialize(cx: Float, cy: Float, centerRadius: Float) {
-        this.cx = cx
-        this.cy = cy
-        this.centerRadius = centerRadius
-    }
-
-    fun reset() {
-        isActive = false
-        startSector = -1
-        clockwise = null
-        depth = 0
-        currentSector = -1
-        inCenter = false
-        hasCommittedThisTouch = false
-        trail.clear()
-        preview = null
-        accents = null
-    }
-
-    // Keeps isActive/inCenter; clears gesture so next outward sweep starts fresh.
-    private fun softReset() {
-        startSector = -1
-        clockwise = null
-        depth = 0
-        currentSector = -1
-        trail.clear()
-        preview = null
-        accents = null
-    }
-
-    /**
-     * Start picking an accent for the currently selected letter, beginning at the plain
-     * letter. Returns false if nothing is selected or the letter has no variants.
-     */
-    fun enterAccents(): Boolean {
-        if (accents != null) return false
-        accents = preview?.let { AccentLayout.variantsOf(it) } ?: return false
-        accentIndex = 0
-        return true
-    }
-
-    /** The variant [steps] clockwise crossings from the current one (negative = CCW). */
-    fun accentAt(steps: Int): Char? = accents?.let { it[(accentIndex + steps).mod(it.length)] }
-
-    private fun selectedCharacter(): Char? = when {
-        depth == 0      -> null
-        accents != null -> accentAt(0)
-        else            -> layout.getCharacter(startSector, clockwise!!, depth)
-    }
-
-    fun onDown(x: Float, y: Float) {
-        if (inCenterZone(x, y)) {
-            reset()
-            isActive = true
-            inCenter = true
-            trail.add(x to y)
-        }
-    }
-
-    /**
-     * Returns a committed [Char] when the finger returns to centre mid-drag, null otherwise.
-     */
-    fun onMove(x: Float, y: Float): Char? {
-        if (!isActive) return null
-        trail.add(x to y)
-
-        if (inCenterZone(x, y)) {
-            if (!inCenter && depth > 0) {
-                // Crossing back into centre with a live gesture → commit it.
-                val committed = selectedCharacter()
-                softReset()
-                inCenter = true
-                if (committed != null) hasCommittedThisTouch = true
-                return committed
-            }
-            inCenter = true
-            preview = null
-            return null
-        }
-
-        val sector = sectorOfAngle(angleOf(x, y))
-
-        if (inCenter) {
-            // Centre → first sector entry: record where we started, but depth stays 0.
-            inCenter = false
-            startSector = sector
-            depth = 0
-            currentSector = sector
-        } else if (sector != currentSector) {
-            val cw = isClockwiseTransition(currentSector, sector)
+        fun cross(cw: Boolean) {
             when {
-                accents != null -> {
-                    accentIndex = (accentIndex + if (cw) 1 else -1).mod(accents!!.length)
-                }
                 clockwise == null -> {
                     // First boundary crossed: lock direction and move to depth 1.
                     clockwise = cw
@@ -171,8 +67,130 @@ class GestureTracker {
                     if (depth == 0) clockwise = null
                 }
             }
+        }
+    }
+
+    private var letterSweep: Sweep? = null
+    private var accentSweep: Sweep? = null   // non-null exactly when accents is
+    private val sweep get() = accentSweep ?: letterSweep
+
+    var isActive = false
+        private set
+    val startSector get() = sweep?.startSector ?: -1
+    val clockwise get() = sweep?.clockwise
+    val depth get() = sweep?.depth ?: 0
+    var currentSector = -1
+        private set
+    var inCenter = false
+        private set
+
+    // True once any gesture has been completed by returning to centre during the current
+    // touch-down session (mid-drag commits). Lets the caller tell a real tap-to-space
+    // apart from the resting point at the end of a multi-character gesture, which
+    // also ends back at the centre with startSector == -1.
+    var hasCommittedThisTouch = false
+        private set
+
+    val trail = mutableListOf<Pair<Float, Float>>()
+
+    var preview: Char? = null
+        private set
+
+    fun initialize(cx: Float, cy: Float, centerRadius: Float, outerRadius: Float) {
+        this.cx = cx
+        this.cy = cy
+        this.centerRadius = centerRadius
+        this.outerRadius = outerRadius
+    }
+
+    fun reset() {
+        isActive = false
+        inCenter = false
+        hasCommittedThisTouch = false
+        softReset()
+    }
+
+    // Keeps isActive/inCenter; clears gesture so next outward sweep starts fresh.
+    private fun softReset() {
+        letterSweep = null
+        currentSector = -1
+        trail.clear()
+        preview = null
+        dismissAccents()
+    }
+
+    private fun dismissAccents() {
+        accents = null
+        accentSweep = null
+    }
+
+    /**
+     * Start picking an accent for the currently selected letter. Returns false if nothing
+     * is selected or the letter has no accents.
+     */
+    fun enterAccents(): Boolean {
+        val dir = clockwise
+        val base = preview
+        if (accents != null || dir == null || base == null) return false
+        accents = AccentLayout.forLetter(base, GestureKey(startSector, dir, depth), currentSector)
+            ?: return false
+        accentSweep = Sweep(currentSector)
+        return true
+    }
+
+    private fun selectedCharacter(): Char? {
+        val dir = clockwise ?: return accents?.base
+        return activeLayout.getCharacter(startSector, dir, depth)
+    }
+
+    fun onDown(x: Float, y: Float) {
+        if (inCenterZone(x, y)) {
+            reset()
+            isActive = true
+            inCenter = true
+            trail.add(x to y)
+        }
+    }
+
+    /**
+     * Returns a committed [Char] when the finger returns to centre mid-drag, null otherwise.
+     */
+    fun onMove(x: Float, y: Float): Char? {
+        if (!isActive) return null
+        val wasInsideRim = trail.lastOrNull()?.let { (px, py) -> isInsideRim(px, py) } ?: true
+        trail.add(x to y)
+
+        if (inCenterZone(x, y)) {
+            if (!inCenter && (depth > 0 || accents != null)) {
+                // Crossing back into centre with a live gesture → commit it.
+                val committed = selectedCharacter()
+                softReset()
+                inCenter = true
+                hasCommittedThisTouch = true
+                return committed
+            }
+            inCenter = true
+            preview = null
+            return null
+        }
+
+        val sector = sectorOfAngle(angleOf(x, y))
+
+        if (inCenter) {
+            // Centre → first sector entry: record where we started, but depth stays 0.
+            inCenter = false
+            letterSweep = Sweep(sector)
+            currentSector = sector
+        } else if (sector != currentSector) {
+            val cw = isClockwiseTransition(currentSector, sector)
+            letterSweep?.cross(cw)
+            accentSweep?.cross(cw)
             currentSector = sector
         }
+
+        // Only crossing the rim outwards dismisses, so accents also work for a finger that
+        // was already outside the circle when it was held.
+        if (accents != null && wasInsideRim && !isInsideRim(x, y)) dismissAccents()
 
         preview = selectedCharacter()
         return null
@@ -192,9 +210,13 @@ class GestureTracker {
 
     // ── Geometry ──────────────────────────────────────────────────────────────
 
-    private fun inCenterZone(x: Float, y: Float): Boolean {
+    private fun inCenterZone(x: Float, y: Float) = distanceFromCenter(x, y) < centerRadius
+
+    private fun isInsideRim(x: Float, y: Float) = distanceFromCenter(x, y) < outerRadius
+
+    private fun distanceFromCenter(x: Float, y: Float): Float {
         val dx = x - cx; val dy = y - cy
-        return sqrt(dx * dx + dy * dy) < centerRadius
+        return sqrt(dx * dx + dy * dy)
     }
 
     fun angleOf(x: Float, y: Float): Double {

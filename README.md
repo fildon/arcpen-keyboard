@@ -101,22 +101,26 @@ West     s d1 │ h d1
 ## Accented letters
 
 1. **Arc** to a letter as usual, but don't return to the centre yet
-2. **Hold still** for half a second — the phone vibrates and the circle shows that letter's accents
-3. **Arc** CW or CCW: each quadrant boundary you cross moves to the next accent, looping back to the plain letter
+2. **Hold still** for half a second — the phone vibrates and that letter's accents appear in the quadrant under your finger
+3. **Arc** CW or CCW to an accent, exactly as you would to a letter that starts in that quadrant
 4. **Return** to the centre to type it, or lift outside the centre to cancel
 
-Every accent is shown in the quadrant where you would reach it. The closer it is to the centre, the fewer boundaries you need to cross. The likeliest ones are one crossing away, for example:
+For example, holding `e` leaves your finger in the West, so its accents appear there:
 
-| Hold | 1 × CW | 1 × CCW |
-|---|---|---|
-| `e` | `é` | `è` |
-| `a` | `á` | `à` |
-| `o` | `ó` | `ò` |
-| `u` | `ú` | `ù` |
-| `c` | `ç` | `č` |
-| `s` | `ß` | `š` |
+```
+         CCW  │  CW
+       ───────┼───────
+West     è d1 │ é d1
+         ë d2 │ ê d2
+         ě d3 │ ę d3
+         ē d4 │ ė d4
+```
 
-Shift works as normal. If you hold by accident, returning straight to the centre still types the plain letter. The full list is in `AccentLayout.kt`.
+Vowels share positions: one CW is always acute (`á é í ó ú`) and one CCW is always grave (`à è ì ò ù`).
+
+**Opened it by accident?** Slide out past the rim of the circle. The normal letters come back and your sweep carries on as if you had never paused: hold on `e`, slide out, keep arcing CCW and you reach `d`. Or return straight to the centre to type the plain letter.
+
+Shift works as normal. The full list is in `AccentLayout.kt`.
 
 ---
 
