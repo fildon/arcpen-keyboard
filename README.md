@@ -9,6 +9,7 @@ A gesture keyboard for Android. Instead of a grid of keys, ArcPen uses a circula
 - [How it works](#how-it-works)
 - [Character map](#character-map)
 - [Special inputs](#special-inputs)
+- [Landscape](#landscape)
 - [Installing on your phone](#installing-on-your-phone)
 - [Building from source](#building-from-source)
 - [Project structure](#project-structure)
@@ -108,6 +109,15 @@ West     s d1 │ h d1
 | **Shift (once)** | Tap SHF in the top-left corner — capitalises the next letter only |
 | **Caps lock** | Tap SHF twice — all letters uppercase (shown as CAP) until tapped again |
 | **Numeric mode** | Tap 123 in the bottom-left corner — shows a dial-pad; tap ABC to return |
+
+---
+
+## Landscape
+
+On wide, short screens the keyboard takes up at most 60% of the screen height, so the app you are typing into stays visible. Every gesture works the same way, with the controls split between your thumbs:
+
+- **Right thumb:** the circle (or dial-pad), with DEL and ENT beside it
+- **Left thumb:** SHF and 123 at the left edge
 
 ---
 

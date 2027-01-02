@@ -44,6 +44,16 @@ enum class KeyboardMode { ALPHA, NUMERIC, SYMBOLS }
  *
  * Bottom-left corner cycles ALPHA → NUMERIC → SYMBOLS → ALPHA, labelled with the
  * mode a tap switches *to* (123 / #+= / ABC).
+ *
+ * Wide, short screens (landscape, unfolded foldables): the height is capped so the app
+ * stays visible, and the circle or dial-pad docks to the right for the right thumb. The
+ * corner buttons stay in the corners of the view, leaving SHF / 123 to the left thumb.
+ *
+ *   SHF ──────────────────────────────── DEL
+ *   │                    │                 │
+ *   │      (empty)       │  circular area  │
+ *   │                    │                 │
+ *   123 ────────────────────────────────  ENT
  */
 class ArcPenView @JvmOverloads constructor(
     context: Context,
@@ -99,6 +109,11 @@ class ArcPenView @JvmOverloads constructor(
         const val CORNER_TR = 1  // DEL  backspace
         const val CORNER_BL = 2  // 123 / ABC toggle
         const val CORNER_BR = 3  // ENT  enter
+
+        // Height of the gesture pad relative to its width.
+        const val PAD_ASPECT = 0.85f
+        // Never cover more than this share of the screen height.
+        const val MAX_SCREEN_FRACTION = 0.6f
     }
 
     // ── Paints ────────────────────────────────────────────────────────────────
@@ -190,16 +205,21 @@ class ArcPenView @JvmOverloads constructor(
 
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
         val w = MeasureSpec.getSize(widthMeasureSpec)
-        setMeasuredDimension(w, (w * 0.85f).toInt())
+        val maxHeight = resources.displayMetrics.heightPixels * MAX_SCREEN_FRACTION
+        setMeasuredDimension(w, minOf(w * PAD_ASPECT, maxHeight).toInt())
     }
 
     override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
-        cx = w / 2f
+        // Normally the pad fills the view. If the height was capped, keep the pad's usual
+        // proportions and dock it to the right edge.
+        val heightCapped = h < (w * PAD_ASPECT).toInt()
+        val padW = if (heightCapped) h / PAD_ASPECT else w.toFloat()
+        cx = w - padW / 2f
         cy = h / 2f
-        outerR = minOf(w.toFloat(), h.toFloat()) / 2f * 0.88f
+        outerR = minOf(padW, h.toFloat()) / 2f * 0.88f
         centerR = outerR * 0.26f
 
-        cornerW = w * 0.22f
+        cornerW = padW * 0.22f
         cornerH = h * 0.22f
 
         val cornerTextSize = minOf(cornerW, cornerH) * 0.38f

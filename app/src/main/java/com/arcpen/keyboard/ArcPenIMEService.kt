@@ -55,6 +55,10 @@ class ArcPenIMEService : InputMethodService() {
         }
     }
 
+    // By default Android replaces the whole screen with its own text box in landscape.
+    // The keyboard is short enough there to keep the app itself visible instead.
+    override fun onEvaluateFullscreenMode(): Boolean = false
+
     override fun onStartInputView(info: EditorInfo?, restarting: Boolean) {
         super.onStartInputView(info, restarting)
 
