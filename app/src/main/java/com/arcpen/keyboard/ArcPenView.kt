@@ -229,7 +229,7 @@ class ArcPenView @JvmOverloads constructor(
         paintCharNormal.textSize = outerR * 0.11f
         paintCharTarget.textSize = outerR * 0.13f
         paintPreview.textSize    = outerR * 0.22f
-        paintAccentNormal.textSize = outerR * 0.22f
+        paintAccentNormal.textSize = outerR * 0.16f
         paintAccentTarget.textSize = outerR * 0.26f
 
         tracker.initialize(cx, cy, centerR)
@@ -283,8 +283,13 @@ class ArcPenView @JvmOverloads constructor(
         }
         paintSectorLine.alpha = 255
 
-        if (tracker.accents != null) drawAccents(canvas) else drawCharacters(canvas)
-        drawTrail(canvas)
+        if (tracker.accents != null) {
+            drawTrail(canvas)   // underneath, so it doesn't cross out the accents
+            drawAccents(canvas)
+        } else {
+            drawCharacters(canvas)
+            drawTrail(canvas)
+        }
 
         val centPaint = if (tracker.isActive && tracker.inCenter) paintCenterActive else paintCenter
         canvas.drawCircle(cx, cy, centerR, centPaint)
@@ -359,17 +364,22 @@ class ArcPenView @JvmOverloads constructor(
     }
 
     /**
-     * Shows the selected accent in the quadrant under the finger, and what one crossing
-     * either way would give in the quadrants beside it.
+     * Shows the whole accent loop. The selected accent sits under the finger; every other
+     * one sits in the quadrant where the shorter way round would reach it, further out the
+     * more crossings it needs, and towards the side the finger would enter from. The result
+     * is two spirals leading away from the finger, clockwise and counterclockwise.
      */
     private fun drawAccents(canvas: Canvas) {
+        val count = tracker.accents?.length ?: return
         val sectorAngles = doubleArrayOf(270.0, 0.0, 90.0, 180.0)
-        for (step in -1..1) {
+        val entrySideOffset = 20.0
+        for (i in 0 until count) {
+            val step = if (i <= count / 2) i else i - count   // + = CW crossings, - = CCW
             val ch = tracker.accentAt(step) ?: continue
             val display = if (shiftState != ShiftState.OFF) ch.uppercaseChar() else ch
-            val angle = sectorAngles[(tracker.currentSector + step).mod(4)]
+            val angle = sectorAngles[(tracker.currentSector + step).mod(4)] - step.sign * entrySideOffset
             val p = if (step == 0) paintAccentTarget else paintAccentNormal
-            val r = outerR * 0.63f
+            val r = outerR * if (step == 0) 0.55f else 0.42f + (abs(step) - 1) * 0.11f
             canvas.drawText(display.toString(), charX(angle, r), charY(angle, r, p), p)
         }
     }

@@ -105,7 +105,7 @@ West     s d1 │ h d1
 3. **Arc** CW or CCW: each quadrant boundary you cross moves to the next accent, looping back to the plain letter
 4. **Return** to the centre to type it, or lift outside the centre to cancel
 
-The likeliest accents are one crossing away, for example:
+Every accent is shown in the quadrant where you would reach it. The closer it is to the centre, the fewer boundaries you need to cross. The likeliest ones are one crossing away, for example:
 
 | Hold | 1 × CW | 1 × CCW |
 |---|---|---|
