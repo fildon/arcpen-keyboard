@@ -42,7 +42,7 @@ class GestureTracker {
     private var outerRadius = 0f
 
     /** Progress of one arc: where it started, which way it is going and how far. */
-    private class Sweep(val startSector: Int) {
+    private class Sweep(val startSector: Int, private val maxDepth: Int) {
         var clockwise: Boolean? = null   // null until first sector crossing
             private set
         var depth = 0                    // 0 = in start sector, no crossing yet
@@ -57,7 +57,7 @@ class GestureTracker {
                 }
                 clockwise == cw -> {
                     // Continuing in the same direction.
-                    depth = (depth + 1).coerceAtMost(4)
+                    depth = (depth + 1).coerceAtMost(maxDepth)
                 }
                 else -> {
                     // Reversal: backtrack one step. If we unwind all the way to the
@@ -132,9 +132,10 @@ class GestureTracker {
         val dir = clockwise
         val base = preview
         if (accents != null || dir == null || base == null) return false
-        accents = AccentLayout.forLetter(base, GestureKey(startSector, dir, depth), currentSector)
+        val found = AccentLayout.forLetter(base, GestureKey(startSector, dir, depth), currentSector)
             ?: return false
-        accentSweep = Sweep(currentSector)
+        accents = found
+        accentSweep = Sweep(currentSector, found.maxDepth)
         return true
     }
 
@@ -179,7 +180,7 @@ class GestureTracker {
         if (inCenter) {
             // Centre → first sector entry: record where we started, but depth stays 0.
             inCenter = false
-            letterSweep = Sweep(sector)
+            letterSweep = Sweep(sector, layout.maxDepth)
             currentSector = sector
         } else if (sector != currentSector) {
             val cw = isClockwiseTransition(currentSector, sector)

@@ -108,6 +108,10 @@ class ArcPenView @JvmOverloads constructor(
         val SECTOR_ANGLES = doubleArrayOf(270.0, 0.0, 90.0, 180.0)
         const val ARM_OFFSET = 20.0
         val DEPTH_RADII = floatArrayOf(0.44f, 0.60f, 0.75f, 0.89f)
+        // The same span divided five ways, for letters with more than four accents per arm.
+        val DEPTH_RADII_COMPRESSED = floatArrayOf(0.44f, 0.5525f, 0.665f, 0.7775f, 0.89f)
+        // Text shrinks slightly to match, so that accented capitals don't touch.
+        const val COMPRESSED_TEXT_SCALE = 0.9f
 
         const val CORNER_TL = 0  // SHF  shift
         const val CORNER_TR = 1  // DEL  backspace
@@ -278,7 +282,7 @@ class ArcPenView @JvmOverloads constructor(
         canvas.drawCircle(cx, cy, outerR, paintCircle)
         drawSectorLines(canvas)
 
-        for (fraction in floatArrayOf(0.44f, 0.60f, 0.75f, 0.89f)) {
+        for (fraction in depthRadii(tracker.activeLayout)) {
             paintSectorLine.alpha = 60
             canvas.drawCircle(cx, cy, outerR * fraction, paintSectorLine)
         }
@@ -331,29 +335,42 @@ class ArcPenView @JvmOverloads constructor(
         canvas.drawPath(sectorPath, paintSectorHighlight)
     }
 
+    private fun isCompressed(layout: Layout) = layout.maxDepth > DEPTH_RADII.size
+
+    private fun depthRadii(layout: Layout) =
+        if (isCompressed(layout)) DEPTH_RADII_COMPRESSED else DEPTH_RADII
+
     private fun drawCharacters(canvas: Canvas) {
+        val radii = depthRadii(tracker.activeLayout)
+        val scale = if (isCompressed(tracker.activeLayout)) COMPRESSED_TEXT_SCALE else 1f
         for (sector in 0..3) {
             val pairs = tracker.activeLayout.sectorPairs(sector)
             for ((depthIdx, pair) in pairs.withIndex()) {
                 val (ccwChar, cwChar) = pair
                 val depth = depthIdx + 1
                 cwChar?.let {
-                    drawCharacter(canvas, it, sector, true, depth, charPaintFor(sector, true, depth))
+                    drawCharacter(canvas, it, sector, true, radii[depthIdx],
+                        charPaintFor(sector, true, depth), scale)
                 }
                 ccwChar?.let {
-                    drawCharacter(canvas, it, sector, false, depth, charPaintFor(sector, false, depth))
+                    drawCharacter(canvas, it, sector, false, radii[depthIdx],
+                        charPaintFor(sector, false, depth), scale)
                 }
             }
         }
     }
 
     private fun drawCharacter(
-        canvas: Canvas, ch: Char, sector: Int, clockwise: Boolean, depth: Int, paint: Paint
+        canvas: Canvas, ch: Char, sector: Int, clockwise: Boolean, radius: Float,
+        paint: Paint, textScale: Float = 1f
     ) {
         val display = if (shiftState != ShiftState.OFF) ch.uppercaseChar() else ch
         val angle = SECTOR_ANGLES[sector] + if (clockwise) ARM_OFFSET else -ARM_OFFSET
-        val r = outerR * DEPTH_RADII[depth - 1]
+        val r = outerR * radius
+        val fullSize = paint.textSize
+        paint.textSize = fullSize * textScale
         canvas.drawText(display.toString(), charX(angle, r), charY(angle, r, paint), paint)
+        paint.textSize = fullSize
     }
 
     /** While picking an accent, the held letter stays put: red until an accent is chosen. */
@@ -361,7 +378,7 @@ class ArcPenView @JvmOverloads constructor(
         val accents = tracker.accents ?: return
         val (sector, clockwise, depth) = accents.home
         val p = if (tracker.depth == 0) paintCharTarget else paintCharNormal
-        drawCharacter(canvas, accents.base, sector, clockwise, depth, p)
+        drawCharacter(canvas, accents.base, sector, clockwise, DEPTH_RADII[depth - 1], p)
     }
 
     private fun charPaintFor(sector: Int, cw: Boolean, depth: Int): Paint {

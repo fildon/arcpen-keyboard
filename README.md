@@ -112,11 +112,13 @@ For example, holding `e` leaves your finger in the West, so its accents appear t
        ───────┼───────
 West     è d1 │ é d1
          ë d2 │ ê d2
-         ě d3 │ ę d3
-         ē d4 │ ė d4
+         ē d3 │ ę d3
+         ě d4 │ ė d4
 ```
 
-Vowels share positions: one CW is always acute (`á é í ó ú`) and one CCW is always grave (`à è ì ò ù`).
+Vowels share positions: one CW is always acute (`á é í ó ú`), one CCW is always grave (`à è ì ò ù`) and three CCW is always a macron (`ā ē ī ō ū`, as used in Māori).
+
+`a` and `o` have more accents than fit in four positions, so theirs go up to depth 5 and are spaced slightly closer together.
 
 **Opened it by accident?** Slide out past the rim of the circle. The normal letters come back and your sweep carries on as if you had never paused: hold on `e`, slide out, keep arcing CCW and you reach `d`. Or return straight to the centre to type the plain letter.
 
