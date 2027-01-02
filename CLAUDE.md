@@ -11,10 +11,14 @@ Handle both actions yourself if confirmed. Do not perform either without explici
 
 ### Build + install command
 
+On the Windows PC, where the JDK, Android SDK and Gradle cache live in `D:\dev-tools`:
+
 ```powershell
-$env:JAVA_HOME = "C:\Program Files\Android\Android Studio\jbr"
-$gradle = (Resolve-Path "$env:USERPROFILE\.gradle\wrapper\dists\gradle-8.6-bin\*\gradle-8.6\bin\gradle.bat")
-$adb = "$env:LOCALAPPDATA\Android\Sdk\platform-tools\adb.exe"
-& $gradle -p C:\work\arcpen-keyboard assembleDebug
-& $adb install -r C:\work\arcpen-keyboard\app\build\outputs\apk\debug\app-debug.apk
+. D:\dev-tools\env.ps1
+Set-Location D:\work\arcpen-keyboard
+.\gradlew.bat assembleDebug
+if ($?) { adb install -r app\build\outputs\apk\debug\app-debug.apk }
 ```
+
+- `gradlew.bat` and `local.properties` are git-ignored, so a fresh clone has neither. Create the first by running `gradle wrapper` with any Gradle 8.6. The second needs one line: `sdk.dir=D\:/dev-tools/android-sdk`.
+- The APK is signed with this PC's debug key. An install signed on another machine has to be uninstalled first, and ArcPen then has to be enabled and selected again.

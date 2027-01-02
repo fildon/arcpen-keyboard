@@ -6,7 +6,7 @@
 
 ## Steps
 
-1. Open `C:\work\arcpen-keyboard` in Android Studio.
+1. Open the `arcpen-keyboard` folder in Android Studio.
    Android Studio will download Gradle and sync automatically.
 
 2. Build → Generate Signed APK (or just run to a connected device / emulator).
@@ -22,13 +22,13 @@ Each character is a short circular gesture:
 
 1. **Touch** the red centre disc
 2. **Sweep** into one of the four quadrants (N / E / S / W)
-3. Optionally **arc** clockwise or counterclockwise through additional quadrants
+3. **Arc** clockwise or counterclockwise through additional quadrants
 4. **Return** to the centre disc — the character commits on release
 
-Depth 1 = single quadrant (closest characters, most common letters)
-Depth 2 = cross one boundary before returning
-Depth 3 = cross two boundaries
-Depth 4 = nearly full rotation
+Depth 1 = cross one quadrant boundary before returning (most common letters)
+Depth 2 = cross two boundaries
+Depth 3 = cross three boundaries
+Depth 4 = full rotation, back to the starting quadrant
 
 **Tap** centre → space
 **Long-press** centre → backspace
@@ -40,22 +40,22 @@ Depth 4 = nearly full rotation
           CCW │ CW
          ─────┼─────
 North d1:  e  │  t
-      d2:  r  │  d
-      d3:  y  │  g
-      d4:  q  │  z
+      d2:  d  │  c
+      d3:  p  │  y
+      d4:  q  │  x
 
-East  d1:  a  │  o
-      d2:  l  │  c
-      d3:  p  │  b
-      d4:  j  │  x
+East  d1:  n  │  s
+      d2:  r  │  l
+      d3:  g  │  v
+      d4:  -  │  ?
 
-South d1:  i  │  n
-      d2:  u  │  m
-      d3:  v  │  k
-      d4:  !  │  ?
+South d1:  h  │  i
+      d2:  w  │  m
+      d3:  b  │  k
+      d4:  z  │  j
 
-West  d1:  s  │  h
-      d2:  f  │  w
+West  d1:  a  │  o
+      d2:  u  │  f
       d3:  ,  │  .
-      d4:  -  │  '
+      d4:  '  │  !
 ```

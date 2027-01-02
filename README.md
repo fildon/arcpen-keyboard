@@ -67,35 +67,35 @@ Characters are placed in strict frequency order: the most common characters requ
          CCW  │  CW
        ───────┼───────
 North    e d1 │ t d1
-         r d2 │ d d2
-         y d3 │ g d3
-         q d4 │ z d4
+         d d2 │ c d2
+         p d3 │ y d3
+         q d4 │ x d4
 
-East     a d1 │ o d1
-         l d2 │ c d2
-         p d3 │ b d3
-         j d4 │ x d4
+East     n d1 │ s d1
+         r d2 │ l d2
+         g d3 │ v d3
+         - d4 │ ? d4
 
-South    i d1 │ n d1
-         u d2 │ m d2
-         v d3 │ k d3
-         ! d4 │ ? d4
+South    h d1 │ i d1
+         w d2 │ m d2
+         b d3 │ k d3
+         z d4 │ j d4
 
-West     s d1 │ h d1
-         f d2 │ w d2
-         , d3 │ . d3   ← punctuation sector
-         - d4 │ ' d4
+West     a d1 │ o d1
+         u d2 │ f d2
+         , d3 │ . d3
+         ' d4 │ ! d4
 ```
 
 **Example gestures:**
 
 | Character | Gesture |
 |---|---|
-| `e` | Centre → North → return (CCW, depth 1) |
-| `t` | Centre → North → return (CW, depth 1) |
-| `h` | Centre → West → arc CW into North → return |
-| `.` | Centre → West → arc CW into North → arc CW into East → return |
-| `'` | Centre → West → arc CW all the way round → return (depth 4) |
+| `e` | Centre → North → arc CCW into West → return (depth 1) |
+| `t` | Centre → North → arc CW into East → return (depth 1) |
+| `h` | Centre → South → arc CCW into East → return (depth 1) |
+| `.` | Centre → West → arc CW through North and East into South → return (depth 3) |
+| `'` | Centre → West → arc CCW all the way round to West → return (depth 4) |
 
 ---
 
@@ -137,7 +137,7 @@ Shift works as normal. The full list is in `AccentLayout.kt`.
 | **Enter** | Tap ENT in the bottom-right corner — submits (search, send, go, …) if the field has an action, otherwise starts a new line |
 | **Shift (once)** | Tap SHF in the top-left corner — capitalises the next letter only |
 | **Caps lock** | Tap SHF twice — all letters uppercase (shown as CAP) until tapped again |
-| **Numeric mode** | Tap 123 in the bottom-left corner — shows a dial-pad; tap ABC to return |
+| **Numbers and symbols** | Tap the bottom-left corner to step through the modes: 123 shows a dial-pad, #+= shows symbols, ABC returns to letters |
 
 ---
 
@@ -199,7 +199,7 @@ The APK is written to `app/build/outputs/apk/debug/app-debug.apk`.
 
 ### Build from the command line (Windows)
 
-Android Studio's bundled JDK and the Gradle distribution downloaded during sync can be used directly:
+Android Studio's bundled JDK and the Gradle distribution downloaded during sync can be used directly. These are Android Studio's default locations, so adjust them if yours are elsewhere:
 
 ```powershell
 $env:JAVA_HOME = "C:\Program Files\Android\Android Studio\jbr"
@@ -213,7 +213,7 @@ $gradle = "$env:USERPROFILE\.gradle\wrapper\dists\gradle-8.6-bin\*\gradle-8.6\bi
 $env:JAVA_HOME = "C:\Program Files\Android\Android Studio\jbr"
 $gradle = (Resolve-Path "$env:USERPROFILE\.gradle\wrapper\dists\gradle-8.6-bin\*\gradle-8.6\bin\gradle.bat")
 $adb = "$env:LOCALAPPDATA\Android\Sdk\platform-tools\adb.exe"
-& $gradle -p . assembleDebug && & $adb install -r app/build/outputs/apk/debug/app-debug.apk
+& $gradle -p . assembleDebug; if ($?) { & $adb install -r app/build/outputs/apk/debug/app-debug.apk }
 ```
 
 ---
